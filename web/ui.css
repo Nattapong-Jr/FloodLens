@@ -27,7 +27,14 @@ button:not(:disabled):hover{filter:brightness(1.12)}
 button:disabled{cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
-.theme-toggle{position:fixed;right:14px;bottom:14px;z-index:2000;width:auto;margin:0;min-height:40px;padding:8px 16px;border:1px solid var(--line-3);border-radius:999px;background:var(--surface-2);color:var(--text-strong);font:14px Tahoma,system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px #0004}
+.theme-bar{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.theme-label{color:var(--muted);font-size:14px}
+.theme-switch{display:inline-flex;border:1px solid var(--line-3);border-radius:999px;overflow:hidden;background:var(--surface-2)}
+.theme-switch button{margin:0;width:auto;min-height:40px;padding:6px 18px;border:0;border-radius:0;background:transparent;color:var(--text-strong);font:15px Tahoma,system-ui,sans-serif;cursor:pointer}
+.theme-switch button{display:inline-flex;align-items:center;gap:7px}
+.theme-switch button+button{border-left:1px solid var(--line-2)}
+.theme-switch button[aria-checked=true]{background:var(--accent);color:var(--on-accent);font-weight:bold}
+@media (max-width:520px){.theme-bar{justify-content:center}.theme-label{display:none}.theme-switch button{padding:6px 12px;font-size:14px}}
 
 /* Recent incidents on the dashboard: cards instead of a bulleted list. */
 #campusReports{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
@@ -37,6 +44,3 @@ button:disabled{cursor:not-allowed}
 
 /* Map placeholders sit on a light map background in both themes. */
 #geo p,#windMap p{color:#2b4256}
-
-/* Keep the floating toggle from covering the end of the page. */
-body{padding-bottom:64px}

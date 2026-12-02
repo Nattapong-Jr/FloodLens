@@ -1,77 +1,118 @@
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const path = require('node:path');
 const vm = require('node:vm');
 
-const source = fs.readFileSync(require('node:path').join(__dirname, '../web/theme.js'), 'utf8');
+const source = fs.readFileSync(path.join(__dirname, '../web/theme.js'), 'utf8');
 
-function load({prefersLight = false, saved = null, storageThrows = false} = {}) {
-  const attrs = {};
-  const listeners = {};
-  const store = saved ? {'floodlens.theme': saved} : {};
-  let media;
-  const body = {children: [], append(node) { this.children.push(node); }};
-  const context = {
-    localStorage: storageThrows ? {
-      getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); },
-    } : {getItem: key => store[key] ?? null, setItem(key, value) { store[key] = value; }},
-    document: {
-      documentElement: {setAttribute(k, v) { attrs[k] = v; }, getAttribute: k => attrs[k]},
-      body,
-      addEventListener(name, fn) { listeners[name] = fn; },
-      createElement() {
-        return {handlers: {}, attrs: {}, addEventListener(n, f) { this.handlers[n] = f; },
-                setAttribute(k, v) { this.attrs[k] = v; }};
-      },
-    },
-    window: {matchMedia() {
-      media = {matches: prefersLight, handlers: [], addEventListener(n, f) { this.handlers.push(f); }};
-      return media;
-    }},
+function element() {
+  return {
+    children: [], attrs: {}, handlers: {}, className: '', ownText: '',
+    get textContent() { return this.ownText + this.children.map(c => c.textContent ?? c).join(''); },
+    set textContent(value) { this.ownText = value; },
+    append(...nodes) { this.children.push(...nodes); },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener(name, fn) { this.handlers[name] = fn; },
   };
-  context.window.localStorage = context.localStorage;
-  vm.runInNewContext(source, context);
-  listeners.DOMContentLoaded();
-  return {attrs, store, button: body.children[0], media};
 }
 
-test('follows the device colour scheme by default', () => {
-  assert.equal(load({prefersLight: true}).attrs['data-theme'], 'light');
-  assert.equal(load({prefersLight: false}).attrs['data-theme'], 'dark');
+function load({prefersLight = false, saved = null, storageThrows = false} = {}) {
+  const root = element();
+  const store = saved ? {'floodlens.theme': saved} : {};
+  const listeners = {};
+  const body = {prepended: [], prepend(node) { this.prepended.push(node); }};
+  const media = {matches: prefersLight, handlers: [], addEventListener(n, fn) { this.handlers.push(fn); }};
+  const blocked = () => { throw new Error('blocked'); };
+  const context = {
+    localStorage: storageThrows ? {getItem: blocked, setItem: blocked, removeItem: blocked} : {
+      getItem: key => store[key] ?? null,
+      setItem(key, value) { store[key] = value; },
+      removeItem(key) { delete store[key]; },
+    },
+    document: {
+      documentElement: root, body,
+      addEventListener(name, fn) { listeners[name] = fn; },
+      createElement: element,
+      createElementNS: (ns, name) => Object.assign(element(), {ns, name}),
+    },
+    window: {matchMedia: () => media},
+  };
+  vm.runInNewContext(source, context);
+  const early = root.attrs['data-theme']; // set before the page body exists
+  listeners.DOMContentLoaded();
+  const group = body.prepended[0].children[1];
+  const byChoice = Object.fromEntries(group.children.map(b => [b.choice, b]));
+  return {root, store, media, early, group, byChoice,
+          theme: () => root.attrs['data-theme'], choice: () => root.attrs['data-theme-choice'],
+          checked: () => group.children.filter(b => b.attrs['aria-checked'] === 'true').map(b => b.choice)};
+}
+
+test('theme is set before the body exists and follows the device by default', () => {
+  assert.equal(load({prefersLight: true}).early, 'light');
+  assert.equal(load({prefersLight: false}).early, 'dark');
+  const page = load({prefersLight: true});
+  assert.equal(page.choice(), 'auto');
+  assert.deepEqual(page.checked(), ['auto']);
 });
 
-test('a saved choice overrides the device setting', () => {
-  assert.equal(load({prefersLight: true, saved: 'dark'}).attrs['data-theme'], 'dark');
-  assert.equal(load({prefersLight: false, saved: 'light'}).attrs['data-theme'], 'light');
-  assert.equal(load({prefersLight: true, saved: 'nonsense'}).attrs['data-theme'], 'light');
+test('shows a labelled radio group with light, dark and follow-device options', () => {
+  const page = load();
+  assert.equal(page.group.attrs.role, 'radiogroup');
+  assert.deepEqual(page.group.children.map(b => b.choice), ['light', 'dark', 'auto']);
+  assert.deepEqual(page.group.children.map(b => b.attrs.role), ['radio', 'radio', 'radio']);
+  assert.deepEqual(page.group.children.map(b => b.textContent), ['สว่าง', 'มืด', 'ตามเครื่อง']);
+  for (const button of page.group.children) {
+    const icon = button.children[0];
+    assert.equal(icon.name, 'svg');
+    assert.equal(icon.ns, 'http://www.w3.org/2000/svg');
+    assert.equal(icon.attrs['aria-hidden'], 'true');
+  }
 });
 
-test('the toggle switches theme, saves it and updates its label', () => {
+test('a saved choice overrides the device setting and is marked selected', () => {
+  const dark = load({prefersLight: true, saved: 'dark'});
+  assert.equal(dark.theme(), 'dark');
+  assert.deepEqual(dark.checked(), ['dark']);
+  assert.equal(load({prefersLight: false, saved: 'light'}).theme(), 'light');
+  assert.equal(load({prefersLight: true, saved: 'nonsense'}).choice(), 'auto');
+});
+
+test('choosing an option applies and saves it; choosing auto clears the saved value', () => {
   const page = load({prefersLight: false});
-  assert.equal(page.button.textContent, 'โหมดสว่าง');
-  page.button.handlers.click();
-  assert.equal(page.attrs['data-theme'], 'light');
+  page.byChoice.light.handlers.click();
+  assert.equal(page.theme(), 'light');
   assert.equal(page.store['floodlens.theme'], 'light');
-  assert.equal(page.button.textContent, 'โหมดมืด');
-  assert.match(page.button.attrs['aria-label'], /โหมดมืด/);
-  page.button.handlers.click();
-  assert.equal(page.attrs['data-theme'], 'dark');
+  assert.deepEqual(page.checked(), ['light']);
+  page.byChoice.auto.handlers.click();
+  assert.equal(page.theme(), 'dark');
+  assert.equal('floodlens.theme' in page.store, false);
+  assert.deepEqual(page.checked(), ['auto']);
 });
 
-test('works when storage is blocked', () => {
+test('works when storage is blocked and keeps the choice for the visit', () => {
   const page = load({prefersLight: true, storageThrows: true});
-  assert.equal(page.attrs['data-theme'], 'light');
-  page.button.handlers.click();
-  assert.equal(page.attrs['data-theme'], 'dark');
+  assert.equal(page.theme(), 'light');
+  page.byChoice.dark.handlers.click();
+  assert.equal(page.theme(), 'dark');
+  page.media.matches = false;
+  page.media.handlers[0]();
+  assert.equal(page.theme(), 'dark');
+  page.byChoice.auto.handlers.click();
+  assert.equal(page.theme(), 'dark'); // device is dark
+  page.media.matches = true;
+  page.media.handlers[0]();
+  assert.equal(page.theme(), 'light');
 });
 
-test('follows device changes only while no choice is saved', () => {
+test('follows device changes only while the choice is auto', () => {
   const page = load({prefersLight: false});
   page.media.matches = true;
   page.media.handlers[0]();
-  assert.equal(page.attrs['data-theme'], 'light');
-  page.button.handlers.click(); // choose dark explicitly
+  assert.equal(page.theme(), 'light');
+  page.byChoice.dark.handlers.click();
   page.media.matches = true;
   page.media.handlers[0]();
-  assert.equal(page.attrs['data-theme'], 'dark');
+  assert.equal(page.theme(), 'dark');
 });
