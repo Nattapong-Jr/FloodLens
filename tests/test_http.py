@@ -81,7 +81,7 @@ class ServerTests(unittest.TestCase):
 
     def test_pages_are_served_with_and_without_query_string(self):
         for path in ('/', '/?x=1', '/csv', '/csv?x=1', '/dashboard.js', '/dashboard.js?v=2',
-                     '/help', '/report', '/coordinator'):
+                     '/help', '/report', '/coordinator', '/track', '/ui.css'):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 200)
 

@@ -1,0 +1,14 @@
+/* Shared accessibility and form polish. Loaded after each page's own styles. */
+:focus-visible{outline:3px solid #60e4e4;outline-offset:2px}
+input[type=checkbox],input[type=radio]{accent-color:#60e4e4;width:1.15rem;height:1.15rem;vertical-align:-3px}
+input[type=file]::file-selector-button{font:inherit;margin-right:10px;padding:6px 12px;border:1px solid #52748b;border-radius:6px;background:#1b405a;color:#e4eff7;cursor:pointer}
+input[type=file]::file-selector-button:hover{background:#244f6e}
+button:not(:disabled):hover{filter:brightness(1.12)}
+button:disabled{cursor:not-allowed}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Recent incidents on the dashboard: cards instead of a bulleted list. */
+#campusReports{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
+#campusReports li{padding:14px 16px;background:#122d42;border:1px solid #294256;border-radius:10px}
+#campusReports p{margin:6px 0 0}
+#campusReports p:last-child{color:#a0b7ca;font-size:.875rem}

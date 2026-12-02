@@ -181,7 +181,8 @@ def main():
                      '/help': 'help.html', '/help.js': 'help.js', '/help-tools.css': 'help-tools.css',
                      '/track': 'track.html', '/coordinator': 'coordinator.html',
                      '/help-tools.js': 'help-tools.js', '/campus.js': 'campus.js',
-                     '/help-coverage.js': 'help-coverage.js', '/submission.js': 'submission.js'}
+                     '/help-coverage.js': 'help-coverage.js', '/submission.js': 'submission.js',
+                     '/ui.css': 'ui.css'}
             if route in pages:
                 filename = pages[route]
                 body = (ROOT / 'web' / filename).read_bytes()
