@@ -3,6 +3,7 @@
 The real server runs on a random local port. The live feeds are replaced with a
 fetcher that fails at once, so no test touches the network.
 """
+import base64
 import http.client
 import io
 import json
@@ -17,6 +18,7 @@ from unittest.mock import patch
 import app
 from floodlens.incidents import MAX_REQUEST
 from floodlens.live import LiveService
+from tests.test_images import JPEG, with_metadata
 
 KEY = 'k' * 40
 JSON = {'Content-Type': 'application/json'}
@@ -191,6 +193,19 @@ class ServerTests(LiveServer):
         self.assertGreater(int(headers['Content-Length']), 1000)
         self.assertEqual(body, b'')
         self.assertEqual(self.raw('HEAD', '/api/reports')[2], b'')
+
+    def submit_report(self, **extra):
+        payload = dict(kind='situation', severity='low', location='KMITL gate', description='=1+1 water',
+                       photo=base64.b64encode(with_metadata(JPEG)).decode(), **extra)
+        status, body = self.post('/api/reports', payload)
+        self.assertEqual(status, 201, body)
+        return json.loads(body)['id']
+
+    def test_uploaded_photo_is_served_without_metadata(self):
+        ident = self.submit_report()
+        photo = self.request('GET', f'/api/reports/{ident}/photo')[1]
+        self.assertTrue(photo.startswith(b'\xff\xd8'))
+        self.assertNotIn(b'SecretCam', photo)
 
 
 class RateLimitTests(LiveServer):

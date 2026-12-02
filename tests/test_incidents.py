@@ -10,6 +10,9 @@ from floodlens.help_requests import HelpRequests
 from floodlens.store import Store, SubmissionConflict
 
 
+TINY_JPEG = (
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAACAAIDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDm6KKK9c8M/9k=')
+
 
 class IncidentTests(unittest.TestCase):
     def setUp(self):
@@ -17,8 +20,8 @@ class IncidentTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.store = Store(Path(self.temp.name) / 'test.sqlite3')
         self.incidents = Incidents(self.store)
-        # Signature fixture only; this is not a real decoded image.
-        self.photo = b'\xff\xd8\xfffixture\xff\xd9'
+        # A real 2x2 baseline JPEG with no metadata, so cleaning leaves it unchanged.
+        self.photo = base64.b64decode(TINY_JPEG)
         self.payload = dict(kind='situation', severity='high', location='KMITL',
                             description='Flooded road', latitude=13.73, longitude=100.78,
                             photo=base64.b64encode(self.photo).decode())
@@ -117,7 +120,7 @@ class IncidentHandlerTests(unittest.TestCase):
                 else:
                     handler.do_POST()
                 return statuses[0], headers, handler.wfile.getvalue()
-            photo = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWQAAAABJRU5ErkJggg==')
+            photo = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAAAAAA6fptVAAAACklEQVR4XmM4AQAAygDJD/t2sAAAAABJRU5ErkJggg==')
             payload = dict(kind='situation', severity='low', location='KMITL',
                            description='Road', photo=base64.b64encode(photo).decode())
             self.assertEqual(request('/report')[0], 200)

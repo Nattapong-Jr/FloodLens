@@ -5,6 +5,7 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
+from floodlens.images import ImageError, clean_photo
 from floodlens.live import RADIUS_KM, distance
 
 MAX_IMAGE = 3 * 1024 * 1024
@@ -61,12 +62,11 @@ class Incidents:
             raise ValueError('ข้อมูลรูปภาพไม่ถูกต้อง') from None
         if not photo or len(photo) > MAX_IMAGE:
             raise ValueError('รูปภาพต้องมีขนาดไม่เกิน 3 MB')
-        if photo.startswith(b'\xff\xd8\xff') and photo.endswith(b'\xff\xd9'):
-            mime = 'image/jpeg'
-        elif photo.startswith(b'\x89PNG\r\n\x1a\n') and photo.endswith(b'IEND\xaeB`\x82'):
-            mime = 'image/png'
-        else:
-            raise ValueError('รองรับเฉพาะรูป JPEG หรือ PNG')
+        try:
+            # Location, camera and other metadata never reach the database.
+            mime, photo = clean_photo(photo)
+        except ImageError:
+            raise ValueError('รองรับเฉพาะรูป JPEG หรือ PNG ที่เปิดได้') from None
         ident = uuid.uuid4().hex
         stamp = datetime.now(timezone.utc).isoformat()
         db.execute('INSERT INTO incidents VALUES (?,?,?,?,?,?,?,?,?,?)',
@@ -106,4 +106,24 @@ class Incidents:
                 ON CONFLICT(id) DO UPDATE SET confirmed_at=excluded.confirmed_at''',
                 (datetime.now(timezone.utc).isoformat(), ident))
             return cursor.rowcount == 1
+
+    def scrub_photos(self):
+        """Remove metadata from photos saved before uploads were cleaned.
+
+        Returns (cleaned, unchanged, unreadable). Unreadable photos are left as they are.
+        """
+        cleaned = unchanged = unreadable = 0
+        with self.store.connect() as db:
+            for ident, photo in db.execute('SELECT id, photo FROM incidents').fetchall():
+                try:
+                    mime, result = clean_photo(photo)
+                except ImageError:
+                    unreadable += 1
+                    continue
+                if result == photo:
+                    unchanged += 1
+                    continue
+                db.execute('UPDATE incidents SET mime=?, photo=? WHERE id=?', (mime, result, ident))
+                cleaned += 1
+        return cleaned, unchanged, unreadable
 
