@@ -200,12 +200,12 @@ def main():
             if payload is not None:
                 body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
                 mime = 'application/json; charset=utf-8'
-            elif self.path in ('/', '/index.html'):
+            elif route in ('/', '/index.html'):
                 body = (ROOT / 'web/index.html').read_bytes()
                 mime = 'text/html; charset=utf-8'
-            elif self.path in ('/csv', '/dashboard.js'):
-                body = (ROOT / 'web' / ('csv.html' if self.path == '/csv' else 'dashboard.js')).read_bytes()
-                mime = 'text/html; charset=utf-8' if self.path == '/csv' else 'text/javascript; charset=utf-8'
+            elif route in ('/csv', '/dashboard.js'):
+                body = (ROOT / 'web' / ('csv.html' if route == '/csv' else 'dashboard.js')).read_bytes()
+                mime = 'text/html; charset=utf-8' if route == '/csv' else 'text/javascript; charset=utf-8'
             else:
                 self.send_error(404)
                 return
