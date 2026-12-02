@@ -32,8 +32,10 @@ flowchart TD
 | `/api/live?scope=local` | snapshot ในรัศมี 10 กม. (ค่าเริ่มต้น) |
 | `/api/live?scope=regional` | snapshot ในรัศมี 150 กม. พร้อมสถานะระบบและลมหลายจุด |
 | `/api/history?feed=water&station_id=3&hours=48` | ประวัติสถานี; feed เป็น water/rain/flow, hours 1–720, สูงสุด 5,000 จุดล่าสุด |
-| `/api/health` | สถานะ collector และแต่ละ feed |
+| `/api/health` | สถานะ collector แต่ละ feed และขนาดฐานข้อมูล (`database.bytes`) |
 | `/api/data` | CSV เดิม |
+| `/api/reports.csv`, `/api/reports.geojson` | ดาวน์โหลดรายงานจากชุมชนที่แสดงต่อสาธารณะ (ไม่มีชื่อผู้แจ้งและรูป) |
+| `/api/reports/review`, `POST /api/reports/hide` | ทีมรับเรื่อง (ต้องใช้รหัส): ดูรายงานทั้งหมดและซ่อน/แสดงรายงาน |
 
 หน้าเว็บอ่าน snapshot โดยไม่รอ upstream รอบใหม่ ระหว่างรอบแรกจะแสดง `pending`; ต้นทางล้มเหลวแสดง `error` และตารางปัจจุบันว่าง แต่ประวัติไม่ถูกลบ ตรวจเวลาตรวจวัดใหม่ทุกครั้งที่อ่าน snapshot; สำเนาที่ไม่ได้ดึงใหม่เกิน 15 นาทีมี `cache_stale` และถือว่าจุดวัดเก่า บันทึกเวลาซ้ำของ feed/สถานีเดียวกันเพียงครั้งเดียว และยอมรับค่าต้นทางที่แก้ไข timestamp เดิม เก็บ metadata การดึง 1,000 รอบล่าสุด ไม่ลบประวัติตรวจวัดอัตโนมัติ
 
@@ -44,13 +46,17 @@ python app.py
 python app.py --collect-once
 # ระบุฐานข้อมูลเอง
 python app.py --db data/my_archive.sqlite3 --port 8000
+# ลบข้อมูลตรวจวัดสถานีที่เก่ากว่า 90 วัน แล้วบีบไฟล์ (ไม่แตะรายงานและคำขอความช่วยเหลือ) — หยุด server ก่อนเพื่อให้บีบไฟล์ได้
+python app.py --prune-days 90
+# ลบพิกัด GPS/ข้อมูลกล้องออกจากรูปที่บันทึกไว้ก่อนมีระบบล้าง metadata (รันครั้งเดียวพอ)
+python app.py --scrub-photos
 # ตรวจตรรกะ Python และชั้น HTTP (เปิดเซิร์ฟเวอร์ชั่วคราวบนพอร์ตสุ่ม ไม่ใช้เครือข่ายจริง)
 python -m unittest discover -s tests -v
 # ตรวจหน้าเว็บด้วย mock DOM (ต้องมี Node.js 22 ขึ้นไป) รันทุกไฟล์ *.test.cjs
 node --test tests/*.test.cjs
 ```
 
-ฐานข้อมูลและไฟล์ WAL/SHM ไม่เข้า git สำรอง SQLite ขณะหยุด server หรือใช้ SQLite backup API เพื่อความสอดคล้อง อย่าเก็บเฉพาะไฟล์หลักขณะที่มี WAL ค้าง ขณะนี้ยังไม่มีระบบ retention ของข้อมูลตรวจวัด ให้ติดตามขนาดฐานข้อมูลเมื่อใช้งานต่อเนื่อง
+ฐานข้อมูลและไฟล์ WAL/SHM ไม่เข้า git สำรอง SQLite ขณะหยุด server หรือใช้ SQLite backup API เพื่อความสอดคล้อง อย่าเก็บเฉพาะไฟล์หลักขณะที่มี WAL ค้าง ตัวเก็บข้อมูลไม่ลบประวัติเอง ดูขนาดฐานข้อมูลได้ที่ `database.bytes` ใน `/api/health` และลบข้อมูลตรวจวัดเก่าด้วย `--prune-days` เมื่อต้องการ
 
 ### ขอบเขตทางน้ำและพายุ
 
@@ -71,10 +77,16 @@ node --test tests/*.test.cjs
 ใช้ Python 3.12 ขึ้นไป ไม่ต้องติดตั้งแพ็กเกจเพิ่ม
 
 ```powershell
-python app.py
+.\start.ps1        # หรือ python app.py
 ```
 
-เปิด http://127.0.0.1:8000 แล้วเลือกโหมด API หรือ CSV กด Ctrl+C เพื่อหยุด
+เปิด http://127.0.0.1:8000 กด Ctrl+C เพื่อหยุด `start.ps1` สร้างรหัสทีมรับเรื่องแบบสุ่มไว้ที่ `data/private/coordinator-key.txt` (ไม่เข้า git) ในครั้งแรก แล้วใช้รหัสนี้ทุกครั้ง เปิดไฟล์นั้นเพื่อดูรหัสสำหรับหน้า `/coordinator`
+
+### ความปลอดภัยของ server
+
+- รับเฉพาะคำขอที่มี Host เป็น `127.0.0.1`, `localhost` หรือ `[::1]` พร้อมพอร์ตของ server (กัน DNS rebinding) ถ้าจะเปิดผ่าน tunnel หรือ reverse proxy ต้องแก้ `allowed_hosts` ใน `app.py` ก่อน
+- ทุกการตอบกลับมี Content-Security-Policy (สคริปต์จาก server นี้และ unpkg เท่านั้น ห้าม inline script), `X-Frame-Options: DENY` และ `nosniff`
+- จำกัดการส่งรายงานและคำขอความช่วยเหลือรวมทั้ง server ที่ 30 ครั้งต่อ 10 นาทีต่อประเภท (ทุกเบราว์เซอร์เข้ามาจาก 127.0.0.1 จึงเป็นเพดานรวม ไม่ใช่ต่อคน) เกินแล้วได้ 429 พร้อม `Retry-After`
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -139,15 +151,25 @@ includes text-only locations as reported. Search by landmark or report details.
 Reports awaiting an update are marked after six hours without a new report or
 coordinator confirmation. Display names are optional and public.
 
-This is a local prototype. Image validation checks size and file signatures, not
-full image decoding; metadata is not stripped. Do not publish this prototype as a
-public upload service without addressing these limitations and abuse/storage limits.
+Uploaded photos are parsed and saved without metadata: EXIF (including GPS and
+camera details), XMP, IPTC, comments, PNG text chunks and images appended after the
+main one are removed. The EXIF Orientation value and ICC colour profile are kept so
+photos display the right way up. Photos that cannot be parsed are rejected. Run
+`python app.py --scrub-photos` once to clean photos saved by earlier versions.
+This is still a local prototype: submissions are capped server-wide (see above),
+but there are no accounts, so do not publish it as a public upload service.
+
+Coordinators can hide a report (spam or personal information) from `/coordinator`;
+hidden reports disappear from public lists, the dashboard, photos and exports, and can
+be shown again. Everyone can download the public reports from `/report` as CSV
+(`/api/reports.csv`, UTF-8 with BOM for Excel) or GeoJSON (`/api/reports.geojson`,
+reports with coordinates only). Exports leave out reporter names and photos.
 The server continues to bind to 127.0.0.1; mobile access needs a separately configured
 host and secure context for camera/geolocation support. No external notifications
 are sent by this feature.
 
 Verify with `python -m unittest discover -s tests` and
-`node --check web/reports.js`. Restart `python app.py`, visit `/report`, submit a
+`node --test tests/*.test.cjs`. Restart `python app.py`, visit `/report`, submit a
 photo, and verify the reference ID, latest listing, and image after a restart.
 
 ### Private help requests
@@ -158,8 +180,9 @@ Save the tracking link to see when a coordinator accepts or closes the request.
 The tracking link reveals status and timestamps only. Contact details and precise
 coordinates are available through the protected coordinator queue.
 
-Set `FLOODLENS_COORDINATOR_KEY` to a random secret of at least 32 characters before
-starting the server. Open `/coordinator` and enter that secret to list, accept,
+Start with `.\start.ps1` to create and use a random key in
+`data/private/coordinator-key.txt`, or set `FLOODLENS_COORDINATOR_KEY` to a random
+secret of at least 32 characters before starting the server (the variable wins). Open `/coordinator` and enter that secret to list, accept,
 assign, or close cases. Set `FLOODLENS_HELP_TEAM`, `FLOODLENS_HELP_HOURS`, and
 `FLOODLENS_HELP_CONTACT` together once the team confirms its coverage and contact
 channel. Without that configuration the form shows coverage as unconfirmed.
