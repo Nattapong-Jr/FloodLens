@@ -28,6 +28,7 @@ def offline_fetch(url):
 
 class LiveServer(unittest.TestCase):
     """Runs app.main() on a random port with an offline fetcher, once per test class."""
+    limits = None  # override SUBMISSION_LIMITS for a class
 
     @classmethod
     def setUpClass(cls):
@@ -48,6 +49,8 @@ class LiveServer(unittest.TestCase):
             patch('app.LiveService', lambda: LiveService(fetch=offline_fetch)),
             patch('app.ThreadingHTTPServer', capture),
         ]
+        if cls.limits is not None:
+            cls.patches.append(patch('app.SUBMISSION_LIMITS', cls.limits))
         for item in cls.patches:
             item.start()
         cls.thread = threading.Thread(target=cls.run_main, daemon=True)
@@ -188,6 +191,22 @@ class ServerTests(LiveServer):
         self.assertGreater(int(headers['Content-Length']), 1000)
         self.assertEqual(body, b'')
         self.assertEqual(self.raw('HEAD', '/api/reports')[2], b'')
+
+
+class RateLimitTests(LiveServer):
+    limits = {'/api/reports': (2, 600), '/api/help': (2, 600)}
+
+    def test_submissions_over_the_limit_get_429_with_retry_after(self):
+        payload = {'need': 'supplies', 'people': 1, 'landmark': 'x'}
+        self.assertEqual(self.post('/api/help', payload)[0], 201)
+        self.assertEqual(self.post('/api/help', {})[0], 400)  # rejected attempts still count
+        status, headers, body = self.raw('POST', '/api/help', json.dumps(payload), JSON)
+        self.assertEqual(status, 429)
+        self.assertGreater(int(headers['Retry-After']), 0)
+        self.assertIn('ถี่เกินไป', json.loads(body)['error'])
+        # Each route has its own budget, and reading is never limited.
+        self.assertEqual(self.post('/api/reports', {})[0], 400)
+        self.assertEqual(self.request('GET', '/api/reports')[0], 200)
 
 
 if __name__ == '__main__':

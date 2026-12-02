@@ -94,6 +94,7 @@ class IncidentHandlerTests(unittest.TestCase):
                 handler = object.__new__(handler_type)
                 handler.path = path
                 handler.command = 'GET' if payload is None else 'POST'
+                handler.client_address = ('127.0.0.1', 50000)
                 handler.headers = Message()
                 raw = json.dumps(payload).encode() if payload is not None else b''
                 handler.headers['Content-Length'] = str(len(raw))

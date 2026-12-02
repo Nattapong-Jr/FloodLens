@@ -12,6 +12,7 @@ from floodlens.help_requests import HelpRequests
 from floodlens.data import load_csv
 from floodlens.live import LiveService
 from floodlens.monitor import Monitor
+from floodlens.ratelimit import RateLimiter
 from floodlens.store import Store, SubmissionConflict
 
 ROOT = Path(__file__).resolve().parent
@@ -51,6 +52,10 @@ SECURITY_HEADERS = {
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
 }
+
+
+# Public submissions allowed per window (count, seconds) for the whole server.
+SUBMISSION_LIMITS = {'/api/reports': (30, 600), '/api/help': (30, 600)}
 
 
 def allowed_hosts(port):
@@ -113,6 +118,7 @@ def main():
         print(json.dumps(result, ensure_ascii=True, allow_nan=False, indent=2))
         return 0 if not result['system']['last_error'] and all(f['status'] == 'ok' for f in result['feeds'].values()) else 1
     rows, issues = load_csv(args.data)
+    limiters = {route: RateLimiter(*limit) for route, limit in SUBMISSION_LIMITS.items()}
 
     class Handler(BaseHTTPRequestHandler):
         def host_allowed(self):
@@ -143,9 +149,11 @@ def main():
             self.reply({'error': 'ต้องใช้รหัสทีมรับเรื่อง'}, 401)
             return False
 
-        def reply(self, payload, status=200):
+        def reply(self, payload, status=200, extra_headers=None):
             body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
             self.send_response(status)
+            for name, value in (extra_headers or {}).items():
+                self.send_header(name, value)
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
@@ -163,6 +171,13 @@ def main():
             if origin and origin != 'http://' + self.headers.get('Host', ''):
                 self.reply({'error': 'Origin not allowed'}, 403)
                 return
+            if self.path in limiters:
+                allowed, wait = limiters[self.path].allow(self.client_address[0])
+                if not allowed:
+                    self.close_connection = True
+                    self.reply({'error': f'มีการส่งข้อมูลถี่เกินไป กรุณาลองใหม่ในอีก {wait} วินาที'},
+                               429, {'Retry-After': str(wait)})
+                    return
             updating_queue = self.path == '/api/help/queue'
             if (updating_queue or self.path == '/api/reports/confirm') and not self.coordinator_allowed():
                 return
