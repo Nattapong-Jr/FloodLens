@@ -134,6 +134,34 @@ class Store:
                                        'to': current['timestamp']}
         return result
 
+    def size_bytes(self):
+        """Database file size including the write-ahead log."""
+        return sum(path.stat().st_size for path in
+                   (self.path, self.path.with_name(self.path.name + '-wal'))
+                   if path.exists())
+
+    def prune_observations(self, days, now=None):
+        """Delete observations older than `days` days. Reports and help requests are kept.
+
+        Only runs when asked from the command line; the collector never deletes history.
+        """
+        if isinstance(days, bool) or not isinstance(days, int) or days < 1:
+            raise ValueError('days must be a whole number of at least 1')
+        now = datetime.now(timezone.utc).timestamp() if now is None else now
+        with self.connect() as db:
+            removed = db.execute('DELETE FROM observations WHERE epoch < ?',
+                                 (now - days * 86400,)).rowcount
+        return removed
+
+    def compact(self):
+        """Return freed pages to the file system. Needs a moment with no other writers."""
+        db = sqlite3.connect(self.path, timeout=10)
+        try:
+            db.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+            db.execute('VACUUM')
+        finally:
+            db.close()
+
     def stats(self):
         with self.connect() as db:
             count, first, last = db.execute('SELECT COUNT(*),MIN(epoch),MAX(epoch) FROM observations').fetchone()

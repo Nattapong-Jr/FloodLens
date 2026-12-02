@@ -194,6 +194,10 @@ class ServerTests(LiveServer):
         self.assertEqual(body, b'')
         self.assertEqual(self.raw('HEAD', '/api/reports')[2], b'')
 
+    def test_health_reports_database_size(self):
+        health = json.loads(self.request('GET', '/api/health')[1])
+        self.assertGreater(health['database']['bytes'], 0)
+
     def submit_report(self, **extra):
         payload = dict(kind='situation', severity='low', location='KMITL gate', description='=1+1 water',
                        photo=base64.b64encode(with_metadata(JPEG)).decode(), **extra)

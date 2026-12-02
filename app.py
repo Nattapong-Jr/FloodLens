@@ -3,6 +3,8 @@ import argparse
 import hmac
 import json
 import os
+import secrets
+import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -84,10 +86,25 @@ def api_response(path, monitor, store, rows, issues):
         view = monitor.view()
         return {'system': view['system'], 'feeds': {k: {'status': v['status'],
                 'fetched_at': v.get('fetched_at'), 'cache_stale': v['cache_stale']}
-                for k, v in view['feeds'].items()}}
+                for k, v in view['feeds'].items()},
+                'database': {'bytes': store.size_bytes()}}
     if route.path == '/api/data':
         return {'rows': rows, 'issues': issues}
     return None
+
+
+def coordinator_key_from_file(path):
+    """Read the coordinator key, creating a random one (owner-only file) if missing."""
+    path = Path(path)
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, 'w', encoding='ascii') as handle:
+            handle.write(secrets.token_hex(32) + '\n')
+    key = path.read_text(encoding='ascii').strip()
+    if len(key) < 32:
+        raise SystemExit(f'Coordinator key in {path} must be at least 32 characters')
+    return key
 
 
 def main():
@@ -99,6 +116,13 @@ def main():
     parser.add_argument('--db', type=Path, default=ROOT / 'data/floodlens.sqlite3')
     parser.add_argument('--collect-once', action='store_true',
                         help='Fetch and archive one regional snapshot, then exit')
+    parser.add_argument('--prune-days', type=int, metavar='DAYS',
+                        help='Delete station observations older than DAYS days, compact the database, then exit')
+    parser.add_argument('--scrub-photos', action='store_true',
+                        help='Remove location and camera metadata from photos already saved, then exit')
+    parser.add_argument('--coordinator-key-file', type=Path, metavar='PATH',
+                        help='Read the coordinator key from PATH (created with a random key if missing) '
+                             'when FLOODLENS_COORDINATOR_KEY is not set')
     args = parser.parse_args()
     live = LiveService()
     if args.check_live:
@@ -109,7 +133,29 @@ def main():
     monitor = Monitor(live, store)
     incidents = Incidents(store)
     help_requests = HelpRequests(store)
-    coordinator_key = os.environ.get('FLOODLENS_COORDINATOR_KEY', '').encode()
+    if args.prune_days is not None:
+        before = store.size_bytes()
+        try:
+            removed = store.prune_observations(args.prune_days)
+        except ValueError as exc:
+            parser.error(f'--prune-days: {exc}')
+        try:
+            store.compact()
+            note = ''
+        except sqlite3.OperationalError as exc:
+            note = f' (not compacted: {exc}; stop the server and run again to shrink the file)'
+        print(f'Removed {removed} observations older than {args.prune_days} days; '
+              f'database {before:,} -> {store.size_bytes():,} bytes{note}')
+        return 0
+    if args.scrub_photos:
+        cleaned, unchanged, unreadable = incidents.scrub_photos()
+        print(f'Photos cleaned: {cleaned}, already clean: {unchanged}, unreadable (left as is): {unreadable}')
+        return 0
+    coordinator_key = os.environ.get('FLOODLENS_COORDINATOR_KEY', '')
+    if not coordinator_key and args.coordinator_key_file:
+        coordinator_key = coordinator_key_from_file(args.coordinator_key_file)
+        print(f'Coordinator key: {args.coordinator_key_file.resolve()}', flush=True)
+    coordinator_key = coordinator_key.encode()
     coverage = {name: os.environ.get('FLOODLENS_HELP_' + name.upper(), '').strip()
                 for name in ('team', 'hours', 'contact')}
     if args.collect_once:
