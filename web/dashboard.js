@@ -41,7 +41,7 @@ function tableRow(target, values) {
 }
 const svgNS='http://www.w3.org/2000/svg';
 function svgNode(tag,attrs={},parent){const n=document.createElementNS(svgNS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,String(v));if(parent)parent.append(n);return n;}
-function svgText(svg,x,y,value,attrs={}){const n=svgNode('text',{x,y,fill:'#a0b7ca','font-size':11,...attrs},svg);n.textContent=value;return n;}
+function svgText(svg,x,y,value,attrs={}){const n=svgNode('text',{x,y,fill:'var(--muted,#a0b7ca)','font-size':11,...attrs},svg);n.textContent=value;return n;}
 // Keep the station map alive across polling so the user's zoom is preserved.
 let stationMap=null, stationLayer=null, stationTiles=null, mapFilter=null;
 const stationMarkers=new Map();
@@ -102,11 +102,11 @@ function seriesChart(target,rows,key,bars=false){
   if(bars)low=Math.min(0,low);if(low===high){low-=.05;high+=.05;}
   const a=Date.parse(rows[0].timestamp),b=Date.parse(rows.at(-1).timestamp),x=t=>L+(Date.parse(t)-a)/(b-a||1)*(w-L-R),y=v=>T+(high-v)/(high-low)*(h-T-B);
   const svg=svgNode('svg',{viewBox:`0 0 ${w} ${h}`,role:'img','aria-label':bars?'ปริมาณฝนตามเวลา':'ค่าตรวจวัดตามเวลา'},target);
-  for(let i=0;i<=4;i++){const v=low+(high-low)*i/4,yy=y(v);svgNode('line',{x1:L,x2:w-R,y1:yy,y2:yy,stroke:'#294256'},svg);svgText(svg,0,yy+4,num(v));}
+  for(let i=0;i<=4;i++){const v=low+(high-low)*i/4,yy=y(v);svgNode('line',{x1:L,x2:w-R,y1:yy,y2:yy,stroke:'var(--line,#294256)'},svg);svgText(svg,0,yy+4,num(v));}
   let prev=null;
   for(const r of rows){if(!Number.isFinite(r[key])){prev=null;continue;}const cx=x(r.timestamp),cy=y(r[key]);
-    if(bars)svgNode('line',{x1:cx,x2:cx,y1:y(0),y2:cy,stroke:'#60e4e4','stroke-width':6},svg);
-    else{if(prev&&Date.parse(r.timestamp)-Date.parse(prev.timestamp)<=3*3600000)svgNode('line',{x1:x(prev.timestamp),y1:y(prev[key]),x2:cx,y2:cy,stroke:'#60e4e4','stroke-width':2},svg);svgNode('circle',{cx,cy,r:3,fill:'#60e4e4'},svg);prev=r;}}
+    if(bars)svgNode('line',{x1:cx,x2:cx,y1:y(0),y2:cy,stroke:'var(--accent,#60e4e4)','stroke-width':6},svg);
+    else{if(prev&&Date.parse(r.timestamp)-Date.parse(prev.timestamp)<=3*3600000)svgNode('line',{x1:x(prev.timestamp),y1:y(prev[key]),x2:cx,y2:cy,stroke:'var(--accent,#60e4e4)','stroke-width':2},svg);svgNode('circle',{cx,cy,r:3,fill:'var(--accent,#60e4e4)'},svg);prev=r;}}
   svgText(svg,L,h-10,fmt(rows[0].timestamp));svgText(svg,w-R,h-10,fmt(rows.at(-1).timestamp),{'text-anchor':'end'});
 }
 function render(){

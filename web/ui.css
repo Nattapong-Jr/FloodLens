@@ -1,14 +1,42 @@
-/* Shared accessibility and form polish. Loaded after each page's own styles. */
-:focus-visible{outline:3px solid #60e4e4;outline-offset:2px}
-input[type=checkbox],input[type=radio]{accent-color:#60e4e4;width:1.15rem;height:1.15rem;vertical-align:-3px}
-input[type=file]::file-selector-button{font:inherit;margin-right:10px;padding:6px 12px;border:1px solid #52748b;border-radius:6px;background:#1b405a;color:#e4eff7;cursor:pointer}
-input[type=file]::file-selector-button:hover{background:#244f6e}
+/* Shared theme tokens and polish. Loaded after each page's own styles.
+   Dark values equal the original palette; light values apply when
+   theme.js sets data-theme="light" (device setting or the toggle). */
+:root{
+  color-scheme:dark;
+  --bg:#071420;--text:#dcebf7;--text-strong:#e4eff7;--muted:#a0b7ca;
+  --accent:#60e4e4;--accent-hover:#a0f2f2;--on-accent:#071420;--on-accent-muted:#193c48;
+  --surface:#0d2132;--surface-2:#122d42;--surface-3:#1b405a;--surface-4:#244f6e;
+  --line:#294256;--line-2:#3c5c73;--line-3:#52748b;
+  --warn-bg:#292a20;--warn:#dfbc69;--warn-text:#e9dbb9;--danger:#ffb6ac;--good:#94e1c3;
+  --cyan:var(--accent);
+}
+:root[data-theme=light]{
+  color-scheme:light;
+  --bg:#f3f7fa;--text:#16293b;--text-strong:#0a1a28;--muted:#4b6479;
+  --accent:#00717d;--accent-hover:#005a64;--on-accent:#ffffff;--on-accent-muted:#ffffff;
+  --surface:#ffffff;--surface-2:#eaf1f6;--surface-3:#dbe7ef;--surface-4:#c9dbe7;
+  --line:#cfdce6;--line-2:#9fb6c6;--line-3:#7f9aad;
+  --warn-bg:#fff4d6;--warn:#b07a00;--warn-text:#5c4300;--danger:#b3261e;--good:#17714a;
+}
+
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+input[type=checkbox],input[type=radio]{accent-color:var(--accent);width:1.15rem;height:1.15rem;vertical-align:-3px}
+input[type=file]::file-selector-button{font:inherit;margin-right:10px;padding:6px 12px;border:1px solid var(--line-3);border-radius:6px;background:var(--surface-3);color:var(--text-strong);cursor:pointer}
+input[type=file]::file-selector-button:hover{background:var(--surface-4)}
 button:not(:disabled):hover{filter:brightness(1.12)}
 button:disabled{cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
+.theme-toggle{position:fixed;right:14px;bottom:14px;z-index:2000;width:auto;margin:0;min-height:40px;padding:8px 16px;border:1px solid var(--line-3);border-radius:999px;background:var(--surface-2);color:var(--text-strong);font:14px Tahoma,system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 10px #0004}
+
 /* Recent incidents on the dashboard: cards instead of a bulleted list. */
 #campusReports{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
-#campusReports li{padding:14px 16px;background:#122d42;border:1px solid #294256;border-radius:10px}
+#campusReports li{padding:14px 16px;background:var(--surface-2);border:1px solid var(--line);border-radius:10px}
 #campusReports p{margin:6px 0 0}
-#campusReports p:last-child{color:#a0b7ca;font-size:.875rem}
+#campusReports p:last-child{color:var(--muted);font-size:.875rem}
+
+/* Map placeholders sit on a light map background in both themes. */
+#geo p,#windMap p{color:#2b4256}
+
+/* Keep the floating toggle from covering the end of the page. */
+body{padding-bottom:64px}
