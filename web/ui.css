@@ -27,7 +27,7 @@ button:not(:disabled):hover{filter:brightness(1.12)}
 button:disabled{cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
-.theme-bar{display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.theme-bar{position:sticky;top:0;z-index:1100;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
 .theme-label{color:var(--muted);font-size:14px}
 .theme-switch{display:inline-flex;border:1px solid var(--line-3);border-radius:999px;overflow:hidden;background:var(--surface-2)}
 .theme-switch button{margin:0;width:auto;min-height:40px;padding:6px 18px;border:0;border-radius:0;background:transparent;color:var(--text-strong);font:15px Tahoma,system-ui,sans-serif;cursor:pointer}
@@ -44,3 +44,7 @@ button:disabled{cursor:not-allowed}
 
 /* Map placeholders sit on a light map background in both themes. */
 #geo p,#windMap p{color:#2b4256}
+
+/* The top bar stays visible while scrolling; keep anchors and focus from hiding under it. */
+html{scroll-padding-top:72px}
+body{margin:0}
