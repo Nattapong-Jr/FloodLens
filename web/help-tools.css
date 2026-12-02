@@ -12,3 +12,6 @@ button:disabled{opacity:.55}
 .notice{background:#292a20;border-left:3px solid #dfbc69;padding:12px 16px}
 p{overflow-wrap:anywhere;white-space:pre-wrap}
 textarea{resize:vertical}
+label{margin-bottom:6px}
+form>label:first-child{margin-top:0}
+main>a:first-child{display:inline-block;padding:8px 0;margin-bottom:4px}
