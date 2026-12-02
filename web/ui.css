@@ -27,14 +27,30 @@ button:not(:disabled):hover{filter:brightness(1.12)}
 button:disabled{cursor:not-allowed}
 @media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
-.theme-bar{position:sticky;top:0;z-index:1100;display:flex;justify-content:flex-end;align-items:center;gap:12px;padding:10px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.site-bar{line-height:1.4;position:sticky;top:0;z-index:1100;display:flex;align-items:center;gap:8px 18px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line)}
+.site-brand{font-size:19px;font-weight:bold;color:var(--text-strong);text-decoration:none;letter-spacing:-.3px}
+.site-nav{display:flex;gap:6px;align-items:center}
+.site-nav a{display:inline-flex;align-items:center;min-height:40px;padding:6px 14px;border:1px solid transparent;border-radius:999px;color:var(--text-strong);font-size:15px;text-decoration:none;white-space:nowrap}
+.site-nav a:hover{background:var(--surface-3)}
+.site-nav a[aria-current=page]{border-color:var(--accent);color:var(--accent)}
+.site-nav a.nav-primary{background:var(--accent);color:var(--on-accent);font-weight:bold}
+.site-nav a.nav-primary:hover{background:var(--accent-hover)}
+.theme-control{display:flex;align-items:center;gap:12px;margin-left:auto}
 .theme-label{color:var(--muted);font-size:14px}
 .theme-switch{display:inline-flex;border:1px solid var(--line-3);border-radius:999px;overflow:hidden;background:var(--surface-2)}
-.theme-switch button{margin:0;width:auto;min-height:40px;padding:6px 18px;border:0;border-radius:0;background:transparent;color:var(--text-strong);font:15px Tahoma,system-ui,sans-serif;cursor:pointer}
-.theme-switch button{display:inline-flex;align-items:center;gap:7px}
+.theme-switch button{display:inline-flex;align-items:center;gap:7px;margin:0;width:auto;min-height:40px;padding:6px 16px;border:0;border-radius:0;background:transparent;color:var(--text-strong);font:15px Tahoma,system-ui,sans-serif;cursor:pointer}
 .theme-switch button+button{border-left:1px solid var(--line-2)}
 .theme-switch button[aria-checked=true]{background:var(--accent);color:var(--on-accent);font-weight:bold}
-@media (max-width:520px){.theme-bar{justify-content:center}.theme-label{display:none}.theme-switch button{padding:6px 12px;font-size:14px}}
+@media (max-width:1180px){.theme-label{display:none}}
+@media (max-width:980px){
+  .site-bar{flex-wrap:wrap;padding:6px 12px;gap:4px 12px}
+  .site-brand{order:1}
+  .theme-control{order:2}
+  .site-nav{order:3;flex:0 0 100%;overflow-x:auto;margin:0 -4px;padding:0 4px 2px;scrollbar-width:none}
+  .site-nav a{min-height:36px;padding:4px 12px;font-size:14px}
+  .theme-switch button{padding:6px 12px}
+  .theme-text{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+}
 
 /* Recent incidents on the dashboard: cards instead of a bulleted list. */
 #campusReports{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:10px}
@@ -47,4 +63,7 @@ button:disabled{cursor:not-allowed}
 
 /* The top bar stays visible while scrolling; keep anchors and focus from hiding under it. */
 html{scroll-padding-top:72px}
+@media (max-width:980px){html{scroll-padding-top:104px}}
 body{margin:0}
+
+.site-bar,.site-bar *{box-sizing:border-box}

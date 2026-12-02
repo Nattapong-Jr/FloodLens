@@ -85,6 +85,17 @@ class ServerTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.request('GET', path)[0], 200)
 
+    def test_every_page_has_the_navigation_bar_with_the_main_links(self):
+        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator'):
+            with self.subTest(path=path):
+                body = self.request('GET', path)[1].decode()
+                self.assertIn('class="site-bar"', body)
+                for link in ('href="/help"', 'href="/report"', 'href="/csv"'):
+                    self.assertIn(link, body)
+        home = self.request('GET', '/')[1].decode()
+        self.assertEqual(home.count('id="analyzeCsv"'), 1)
+        self.assertNotIn('dashboard-action', home)
+
     def test_unknown_paths_are_404(self):
         for path in ('/nope', '/../app.py', '/api/unknown'):
             with self.subTest(path=path):

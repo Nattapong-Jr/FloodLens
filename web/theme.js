@@ -1,5 +1,5 @@
 // Theme choice: light, dark, or follow the device (default). The choice is
-// kept in localStorage and shown as a switch at the top of every page.
+// kept in localStorage and shown as a switch in the bar at the top of every page.
 (function () {
   var KEY = 'floodlens.theme';
   var OPTIONS = [['light', 'สว่าง'], ['dark', 'มืด'], ['auto', 'ตามเครื่อง']];
@@ -79,8 +79,15 @@
   }
 
   document.addEventListener('DOMContentLoaded', function () {
-    var bar = document.createElement('div');
-    bar.className = 'theme-bar';
+    // Pages ship their own bar with the navigation; create one if a page has none.
+    var bar = document.querySelector('.site-bar');
+    var created = !bar;
+    if (created) {
+      bar = document.createElement('div');
+      bar.className = 'site-bar';
+    }
+    var control = document.createElement('div');
+    control.className = 'theme-control';
     var label = document.createElement('span');
     label.className = 'theme-label';
     label.textContent = 'ธีมสี';
@@ -93,13 +100,17 @@
       button.type = 'button';
       button.choice = option[0];
       button.setAttribute('role', 'radio');
-      button.append(icon(option[0]), option[1]);
+      var text = document.createElement('span');
+      text.className = 'theme-text';
+      text.textContent = option[1];
+      button.append(icon(option[0]), text);
       button.addEventListener('click', function () { choose(option[0]); });
       buttons.push(button);
       group.append(button);
     });
-    bar.append(label, group);
-    document.body.prepend(bar);
+    control.append(label, group);
+    bar.append(control);
+    if (created) document.body.prepend(bar);
     apply();
   });
 })();

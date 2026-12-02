@@ -18,11 +18,12 @@ function element() {
   };
 }
 
-function load({prefersLight = false, saved = null, storageThrows = false} = {}) {
+function load({prefersLight = false, saved = null, storageThrows = false, existingBar = true} = {}) {
   const root = element();
   const store = saved ? {'floodlens.theme': saved} : {};
   const listeners = {};
   const body = {prepended: [], prepend(node) { this.prepended.push(node); }};
+  const bar = existingBar ? element() : null;
   const media = {matches: prefersLight, handlers: [], addEventListener(n, fn) { this.handlers.push(fn); }};
   const blocked = () => { throw new Error('blocked'); };
   const context = {
@@ -33,6 +34,7 @@ function load({prefersLight = false, saved = null, storageThrows = false} = {}) 
     },
     document: {
       documentElement: root, body,
+      querySelector: selector => (selector === '.site-bar' ? bar : null),
       addEventListener(name, fn) { listeners[name] = fn; },
       createElement: element,
       createElementNS: (ns, name) => Object.assign(element(), {ns, name}),
@@ -42,9 +44,10 @@ function load({prefersLight = false, saved = null, storageThrows = false} = {}) 
   vm.runInNewContext(source, context);
   const early = root.attrs['data-theme']; // set before the page body exists
   listeners.DOMContentLoaded();
-  const group = body.prepended[0].children[1];
+  const placed = bar || body.prepended[0];
+  const group = placed.children[0].children[1];
   const byChoice = Object.fromEntries(group.children.map(b => [b.choice, b]));
-  return {root, store, media, early, group, byChoice,
+  return {root, store, media, early, group, byChoice, placed, body,
           theme: () => root.attrs['data-theme'], choice: () => root.attrs['data-theme-choice'],
           checked: () => group.children.filter(b => b.attrs['aria-checked'] === 'true').map(b => b.choice)};
 }
@@ -63,6 +66,7 @@ test('shows a labelled radio group with light, dark and follow-device options', 
   assert.deepEqual(page.group.children.map(b => b.choice), ['light', 'dark', 'auto']);
   assert.deepEqual(page.group.children.map(b => b.attrs.role), ['radio', 'radio', 'radio']);
   assert.deepEqual(page.group.children.map(b => b.textContent), ['สว่าง', 'มืด', 'ตามเครื่อง']);
+  assert.equal(page.group.children[0].children[1].className, 'theme-text');
   for (const button of page.group.children) {
     const icon = button.children[0];
     assert.equal(icon.name, 'svg');
@@ -115,4 +119,17 @@ test('follows device changes only while the choice is auto', () => {
   page.media.matches = true;
   page.media.handlers[0]();
   assert.equal(page.theme(), 'dark');
+});
+
+test('adds the switch to the navigation bar the page already has', () => {
+  const page = load({existingBar: true});
+  assert.equal(page.body.prepended.length, 0);
+  assert.equal(page.placed.children[0].className, 'theme-control');
+});
+
+test('creates its own bar at the top when a page has none', () => {
+  const page = load({existingBar: false});
+  assert.equal(page.body.prepended.length, 1);
+  assert.equal(page.placed.className, 'site-bar');
+  assert.equal(page.placed.children[0].className, 'theme-control');
 });
