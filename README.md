@@ -44,9 +44,10 @@ python app.py
 python app.py --collect-once
 # ระบุฐานข้อมูลเอง
 python app.py --db data/my_archive.sqlite3 --port 8000
-# ตรวจตรรกะ Python และหน้าเว็บด้วย mock DOM (ต้องมี Node.js เพื่อทดสอบส่วน JS)
+# ตรวจตรรกะ Python และชั้น HTTP (เปิดเซิร์ฟเวอร์ชั่วคราวบนพอร์ตสุ่ม ไม่ใช้เครือข่ายจริง)
 python -m unittest discover -s tests -v
-node --test tests/dashboard.test.cjs
+# ตรวจหน้าเว็บด้วย mock DOM (ต้องมี Node.js 22 ขึ้นไป) รันทุกไฟล์ *.test.cjs
+node --test tests/*.test.cjs
 ```
 
 ฐานข้อมูลและไฟล์ WAL/SHM ไม่เข้า git สำรอง SQLite ขณะหยุด server หรือใช้ SQLite backup API เพื่อความสอดคล้อง อย่าเก็บเฉพาะไฟล์หลักขณะที่มี WAL ค้าง ขณะนี้ยังไม่มีระบบ retention ของข้อมูลตรวจวัด ให้ติดตามขนาดฐานข้อมูลเมื่อใช้งานต่อเนื่อง
