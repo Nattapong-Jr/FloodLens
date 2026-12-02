@@ -104,7 +104,10 @@ def main():
                 return
             try:
                 length = int(self.headers.get('Content-Length', '0'))
-                if not 0 < length <= MAX_REQUEST:
+                if length <= 0:
+                    self.reply({'error': 'ไม่พบข้อมูลที่ส่งมา'}, 400)
+                    return
+                if length > MAX_REQUEST:
                     self.close_connection = True
                     self.reply({'error': 'ข้อมูลมีขนาดใหญ่เกินไป (รูปไม่เกิน 3 MB)'}, 413)
                     return
