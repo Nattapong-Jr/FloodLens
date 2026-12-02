@@ -16,6 +16,51 @@ from floodlens.store import Store, SubmissionConflict
 
 ROOT = Path(__file__).resolve().parent
 
+# Static files served from web/. One table so every page gets the same headers.
+PAGES = {
+    '/': 'index.html', '/index.html': 'index.html', '/dashboard.js': 'dashboard.js',
+    '/csv': 'csv.html', '/csv.js': 'csv.js',
+    '/report': 'report.html', '/reports.js': 'reports.js',
+    '/help': 'help.html', '/help.js': 'help.js', '/help-tools.css': 'help-tools.css',
+    '/track': 'track.html', '/coordinator': 'coordinator.html',
+    '/help-tools.js': 'help-tools.js', '/campus.js': 'campus.js',
+    '/help-coverage.js': 'help-coverage.js', '/submission.js': 'submission.js',
+    '/ui.css': 'ui.css', '/theme.js': 'theme.js', '/favicon.svg': 'favicon.svg',
+}
+MIME = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
+        '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml'}
+
+# Leaflet comes from unpkg, map tiles from OpenStreetMap, the storm map is an
+# iframe from the Thai Meteorological Department. Everything else is local.
+CSP = '; '.join((
+    "default-src 'self'",
+    "script-src 'self' https://unpkg.com",
+    "style-src 'self' 'unsafe-inline' https://unpkg.com",
+    "img-src 'self' data: blob: https://tile.openstreetmap.org https://unpkg.com",
+    "connect-src 'self'",
+    "frame-src https://www.tmd.go.th",
+    "object-src 'none'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+))
+SECURITY_HEADERS = {
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': CSP,
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'geolocation=(self), camera=(), microphone=()',
+}
+
+
+def allowed_hosts(port):
+    """Host values a browser sends for this local server (blocks DNS rebinding)."""
+    names = ('127.0.0.1', 'localhost', '[::1]')
+    hosts = {f'{name}:{port}' for name in names}
+    if port == 80:
+        hosts.update(names)
+    return hosts
+
 
 def api_response(path, monitor, store, rows, issues):
     route = urlsplit(path)
@@ -70,6 +115,24 @@ def main():
     rows, issues = load_csv(args.data)
 
     class Handler(BaseHTTPRequestHandler):
+        def host_allowed(self):
+            host = (self.headers.get('Host') or '').lower()
+            server = getattr(self, 'server', None)  # absent when a test builds the handler directly
+            port = server.server_address[1] if server else args.port
+            if host in allowed_hosts(port):
+                return True
+            self.reply({'error': 'Host not allowed'}, 400)
+            return False
+
+        def body(self, data):
+            if self.command != 'HEAD':
+                self.wfile.write(data)
+
+        def end_headers(self):
+            for name, value in SECURITY_HEADERS.items():
+                self.send_header(name, value)
+            super().end_headers()
+
         def bearer(self):
             value = self.headers.get('Authorization', '')
             return value[7:] if value.startswith('Bearer ') else ''
@@ -86,11 +149,12 @@ def main():
             self.send_header('Content-Type', 'application/json; charset=utf-8')
             self.send_header('Content-Length', str(len(body)))
             self.send_header('Cache-Control', 'no-store')
-            self.send_header('X-Content-Type-Options', 'nosniff')
             self.end_headers()
-            self.wfile.write(body)
+            self.body(body)
 
         def do_POST(self):
+            if not self.host_allowed():
+                return
             if self.path not in ('/api/reports', '/api/help', '/api/help/queue', '/api/reports/confirm'):
                 self.reply({'error': 'Not found'}, 404)
                 return
@@ -140,7 +204,12 @@ def main():
                 return
             self.reply(result, 201)
 
+        def do_HEAD(self):
+            self.do_GET()
+
         def do_GET(self):
+            if not self.host_allowed():
+                return
             route = urlsplit(self.path).path
             if route == '/api/help/coverage':
                 self.reply({'coverage': coverage if all(coverage.values()) else None})
@@ -168,57 +237,38 @@ def main():
                 self.send_header('Content-Type', item[0])
                 self.send_header('Content-Length', str(len(item[1])))
                 self.send_header('Cache-Control', 'no-store')
-                self.send_header('X-Content-Type-Options', 'nosniff')
                 self.end_headers()
-                self.wfile.write(item[1])
+                self.body(item[1])
                 return
             if route == '/report' and parse_qs(urlsplit(self.path).query).get('kind') == ['help']:
                 self.send_response(303)
                 self.send_header('Location', '/help')
                 self.end_headers()
                 return
-            pages = {'/report': 'report.html', '/reports.js': 'reports.js',
-                     '/help': 'help.html', '/help.js': 'help.js', '/help-tools.css': 'help-tools.css',
-                     '/track': 'track.html', '/coordinator': 'coordinator.html',
-                     '/help-tools.js': 'help-tools.js', '/campus.js': 'campus.js',
-                     '/help-coverage.js': 'help-coverage.js', '/submission.js': 'submission.js',
-                     '/ui.css': 'ui.css', '/theme.js': 'theme.js'}
-            if route in pages:
-                filename = pages[route]
+            if route == '/favicon.ico':
+                self.send_response(204)
+                self.end_headers()
+                return
+            if route in PAGES:
+                filename = PAGES[route]
                 body = (ROOT / 'web' / filename).read_bytes()
                 self.send_response(200)
-                mime = {'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript'}
-                self.send_header('Content-Type', mime[Path(filename).suffix] + '; charset=utf-8')
+                self.send_header('Content-Type', MIME[Path(filename).suffix])
                 self.send_header('Content-Length', str(len(body)))
                 self.send_header('Cache-Control', 'no-store')
                 self.end_headers()
-                self.wfile.write(body)
+                self.body(body)
                 return
-            status = 200
             try:
-                payload = api_response(self.path, monitor, store, rows, issues)
+                payload, status = api_response(self.path, monitor, store, rows, issues), 200
             except ValueError as exc:
                 payload, status = {'error': str(exc)}, 400
             except Exception:
                 payload, status = {'error': 'Internal error; inspect collector health and database access'}, 500
-            if payload is not None:
-                body = json.dumps(payload, ensure_ascii=False, allow_nan=False).encode()
-                mime = 'application/json; charset=utf-8'
-            elif route in ('/', '/index.html'):
-                body = (ROOT / 'web/index.html').read_bytes()
-                mime = 'text/html; charset=utf-8'
-            elif route in ('/csv', '/dashboard.js'):
-                body = (ROOT / 'web' / ('csv.html' if route == '/csv' else 'dashboard.js')).read_bytes()
-                mime = 'text/html; charset=utf-8' if route == '/csv' else 'text/javascript; charset=utf-8'
-            else:
+            if payload is None:
                 self.send_error(404)
                 return
-            self.send_response(status)
-            self.send_header('Content-Type', mime)
-            self.send_header('Content-Length', str(len(body)))
-            self.send_header('Cache-Control', 'no-store')
-            self.end_headers()
-            self.wfile.write(body)
+            self.reply(payload, status)
 
     print(f'FloodLens: http://127.0.0.1:{args.port} (Ctrl+C to stop)', flush=True)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)

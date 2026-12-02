@@ -26,7 +26,9 @@ def offline_fetch(url):
     raise OSError('network disabled in tests')
 
 
-class ServerTests(unittest.TestCase):
+class LiveServer(unittest.TestCase):
+    """Runs app.main() on a random port with an offline fetcher, once per test class."""
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
@@ -59,6 +61,22 @@ class ServerTests(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             app.main()
 
+    def raw(self, method, path, body=None, headers=None):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        try:
+            conn.request(method, path, body=body, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, dict(response.getheaders()), response.read()
+        finally:
+            conn.close()
+
+    def request(self, method, path, body=None, headers=None):
+        status, _, data = self.raw(method, path, body, headers)
+        return status, data
+
+    def post(self, path, payload, headers=None):
+        return self.request('POST', path, json.dumps(payload), {**JSON, **(headers or {})})
+
     @classmethod
     def tearDownClass(cls):
         cls.servers[0].shutdown()
@@ -67,18 +85,8 @@ class ServerTests(unittest.TestCase):
             item.stop()
         cls.tmp.cleanup()
 
-    def request(self, method, path, body=None, headers=None):
-        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
-        try:
-            conn.request(method, path, body=body, headers=headers or {})
-            response = conn.getresponse()
-            return response.status, response.read()
-        finally:
-            conn.close()
 
-    def post(self, path, payload, headers=None):
-        return self.request('POST', path, json.dumps(payload), {**JSON, **(headers or {})})
-
+class ServerTests(LiveServer):
     def test_pages_are_served_with_and_without_query_string(self):
         for path in ('/', '/?x=1', '/csv', '/csv?x=1', '/dashboard.js', '/dashboard.js?v=2',
                      '/help', '/report', '/coordinator', '/track', '/ui.css', '/theme.js'):
@@ -139,6 +147,47 @@ class ServerTests(unittest.TestCase):
                       '?feed=water&station_id=1&hours=0', '?feed=bad&station_id=1'):
             with self.subTest(query=query):
                 self.assertEqual(self.request('GET', '/api/history' + query)[0], 400)
+
+    def test_page_and_favicon_routes(self):
+        for path in ('/csv.js', '/favicon.svg'):
+            with self.subTest(path=path):
+                self.assertEqual(self.request('GET', path)[0], 200)
+        self.assertEqual(self.raw('GET', '/favicon.svg')[1]['Content-Type'], 'image/svg+xml')
+        self.assertEqual(self.request('GET', '/favicon.ico')[0], 204)
+
+    def test_unknown_host_is_rejected_and_local_names_are_accepted(self):
+        for host in ('evil.example', f'evil.example:{self.port}', '127.0.0.1:1', ''):
+            with self.subTest(host=host):
+                self.assertEqual(self.request('GET', '/api/reports', headers={'Host': host})[0], 400)
+                self.assertEqual(self.post('/api/help', {}, {'Host': host})[0], 400)
+        for host in (f'localhost:{self.port}', f'LOCALHOST:{self.port}', f'[::1]:{self.port}'):
+            with self.subTest(host=host):
+                self.assertEqual(self.request('GET', '/api/reports', headers={'Host': host})[0], 200)
+
+    def test_security_headers_on_pages_and_api(self):
+        for path in ('/', '/report', '/api/reports'):
+            with self.subTest(path=path):
+                headers = self.raw('GET', path)[1]
+                self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
+                self.assertEqual(headers['X-Frame-Options'], 'DENY')
+                self.assertIn("frame-ancestors 'none'", headers['Content-Security-Policy'])
+                self.assertIn("script-src 'self' https://unpkg.com", headers['Content-Security-Policy'])
+                self.assertNotIn('unsafe-inline', headers['Content-Security-Policy'].split('style-src')[0])
+
+    def test_no_page_has_inline_scripts(self):
+        """The CSP does not allow inline scripts, so pages must not use them."""
+        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator'):
+            with self.subTest(path=path):
+                html = self.request('GET', path)[1].decode()
+                self.assertNotRegex(html, r'<script(?![^>]*\bsrc=)[^>]*>')
+                self.assertNotRegex(html, r'\son[a-z]+="')
+
+    def test_head_returns_headers_without_body(self):
+        status, headers, body = self.raw('HEAD', '/report')
+        self.assertEqual(status, 200)
+        self.assertGreater(int(headers['Content-Length']), 1000)
+        self.assertEqual(body, b'')
+        self.assertEqual(self.raw('HEAD', '/api/reports')[2], b'')
 
 
 if __name__ == '__main__':

@@ -10,6 +10,7 @@ from floodlens.help_requests import HelpRequests
 from floodlens.store import Store, SubmissionConflict
 
 
+
 class IncidentTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -92,6 +93,7 @@ class IncidentHandlerTests(unittest.TestCase):
             def request(path, payload=None, origin=None, token=None, key=None):
                 handler = object.__new__(handler_type)
                 handler.path = path
+                handler.command = 'GET' if payload is None else 'POST'
                 handler.headers = Message()
                 raw = json.dumps(payload).encode() if payload is not None else b''
                 handler.headers['Content-Length'] = str(len(raw))

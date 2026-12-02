@@ -106,3 +106,4 @@ class Incidents:
                 ON CONFLICT(id) DO UPDATE SET confirmed_at=excluded.confirmed_at''',
                 (datetime.now(timezone.utc).isoformat(), ident))
             return cursor.rowcount == 1
+
