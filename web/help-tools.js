@@ -102,34 +102,45 @@ async function loadQueue(token) {
   }
 }
 
+async function reportAction(button, token, path, data) {
+  button.disabled = true;
+  try {
+    await api(path, token, data);
+    await reviewReports(token);
+  } catch (error) {
+    $('reviewStatus').textContent = 'บันทึกไม่ได้ · ' + error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
 async function reviewReports(token) {
   const reports = $('reviewList');
   reports.replaceChildren();
   try {
-    const result = await api('/api/reports/campus', token);
+    const result = await api('/api/reports/review', token);
     $('reviewStatus').textContent = result.reports.length ? '' : 'ยังไม่มีรายงาน';
     for (const row of result.reports) {
       const card = add(reports, 'article', '');
+      if (row.hidden_at) card.className = 'hidden-report';
       add(card, 'h3', row.location);
       add(card, 'p', row.description);
-      add(card, 'p', row.confirmed_at ? 'ยืนยันล่าสุด ' + date(row.confirmed_at) : 'ยังไม่ยืนยัน');
-      const photo = add(card, 'a', 'เปิดภาพรายงาน');
-      photo.href = '/api/reports/' + row.id + '/photo';
-      photo.target = '_blank';
-      photo.rel = 'noopener';
-      const button = add(card, 'button', 'ยืนยันสถานการณ์ ณ ตอนนี้');
-      button.type = 'button';
-      button.onclick = async () => {
-        button.disabled = true;
-        try {
-          await api('/api/reports/confirm', token, {id: row.id});
-          await reviewReports(token);
-        } catch (error) {
-          $('reviewStatus').textContent = 'ยืนยันไม่ได้ · ' + error.message;
-        } finally {
-          button.disabled = false;
-        }
-      };
+      add(card, 'p', [row.reporter || 'ไม่ระบุชื่อ', 'รายงานเมื่อ ' + date(row.created_at),
+        row.confirmed_at ? 'ยืนยันล่าสุด ' + date(row.confirmed_at) : 'ยังไม่ยืนยัน'].join(' · '));
+      if (row.hidden_at) {
+        add(card, 'p', 'ซ่อนจากสาธารณะเมื่อ ' + date(row.hidden_at));
+      } else {
+        const photo = add(card, 'a', 'เปิดภาพรายงาน');
+        photo.href = '/api/reports/' + row.id + '/photo';
+        photo.target = '_blank';
+        photo.rel = 'noopener';
+        const confirm = add(card, 'button', 'ยืนยันสถานการณ์ ณ ตอนนี้');
+        confirm.type = 'button';
+        confirm.onclick = () => reportAction(confirm, token, '/api/reports/confirm', {id: row.id});
+      }
+      const toggle = add(card, 'button', row.hidden_at ? 'แสดงต่อสาธารณะอีกครั้ง' : 'ซ่อนรายงานนี้');
+      toggle.type = 'button';
+      toggle.onclick = () => reportAction(toggle, token, '/api/reports/hide', {id: row.id, hidden: !row.hidden_at});
     }
   } catch (error) {
     $('reviewStatus').textContent = 'โหลดรายงานไม่ได้ · ' + error.message;

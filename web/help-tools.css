@@ -15,3 +15,5 @@ textarea{resize:vertical}
 label{margin-bottom:6px}
 form>label:first-child{margin-top:0}
 main>a:first-child{display:inline-block;padding:8px 0;margin-bottom:4px}
+.hidden-report{opacity:.7;border-style:dashed}
+#reviewList button{margin-right:8px}

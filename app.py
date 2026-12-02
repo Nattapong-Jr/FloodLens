@@ -209,7 +209,8 @@ def main():
         def do_POST(self):
             if not self.host_allowed():
                 return
-            if self.path not in ('/api/reports', '/api/help', '/api/help/queue', '/api/reports/confirm'):
+            if self.path not in ('/api/reports', '/api/help', '/api/help/queue', '/api/reports/confirm',
+                                 '/api/reports/hide'):
                 self.reply({'error': 'Not found'}, 404)
                 return
             # Browsers must submit from this server, never from an unrelated site.
@@ -225,7 +226,8 @@ def main():
                                429, {'Retry-After': str(wait)})
                     return
             updating_queue = self.path == '/api/help/queue'
-            if (updating_queue or self.path == '/api/reports/confirm') and not self.coordinator_allowed():
+            coordinator_only = updating_queue or self.path in ('/api/reports/confirm', '/api/reports/hide')
+            if coordinator_only and not self.coordinator_allowed():
                 return
             try:
                 length = int(self.headers.get('Content-Length', '0'))
@@ -245,6 +247,13 @@ def main():
                         raise ValueError('กรุณาระบุเลขอ้างอิงรายงาน')
                     confirmed = incidents.confirm(payload['id'])
                     self.reply({'confirmed': confirmed}, 200 if confirmed else 404)
+                    return
+                if self.path == '/api/reports/hide':
+                    if not isinstance(payload, dict):
+                        raise ValueError('ข้อมูลต้องเป็น JSON object')
+                    found = incidents.set_hidden(payload.get('id'), payload.get('hidden'))
+                    self.reply({'hidden': payload['hidden']} if found else {'error': 'ไม่พบรายงาน'},
+                               200 if found else 404)
                     return
                 if updating_queue:
                     if help_requests.update(payload):
@@ -285,6 +294,25 @@ def main():
                 return
             if route == '/api/reports':
                 self.reply(incidents.latest())
+                return
+            if route == '/api/reports/review':
+                if self.coordinator_allowed():
+                    self.reply(incidents.review())
+                return
+            if route in ('/api/reports.csv', '/api/reports.geojson'):
+                if route.endswith('.csv'):
+                    body, mime = incidents.export_csv().encode(), 'text/csv; charset=utf-8'
+                else:
+                    body = json.dumps(incidents.export_geojson(), ensure_ascii=False, allow_nan=False).encode()
+                    mime = 'application/geo+json; charset=utf-8'
+                self.send_response(200)
+                self.send_header('Content-Type', mime)
+                self.send_header('Content-Disposition',
+                                 'attachment; filename="floodlens-reports' + route[len('/api/reports'):] + '"')
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.body(body)
                 return
             if route == '/api/reports/campus':
                 self.reply(incidents.campus())

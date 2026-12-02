@@ -211,6 +211,47 @@ class ServerTests(LiveServer):
         self.assertTrue(photo.startswith(b'\xff\xd8'))
         self.assertNotIn(b'SecretCam', photo)
 
+    def test_coordinator_can_hide_and_show_a_report(self):
+        auth = {'Authorization': 'Bearer ' + KEY}
+        ident = self.submit_report(latitude=13.7299, longitude=100.7782)
+        self.assertEqual(self.post('/api/reports/hide', {'id': ident, 'hidden': True})[0], 401)
+        self.assertEqual(self.request('GET', '/api/reports/review')[0], 401)
+        self.assertEqual(self.post('/api/reports/hide', {'id': ident, 'hidden': 'yes'}, auth)[0], 400)
+        self.assertEqual(self.post('/api/reports/hide', {'id': 'missing', 'hidden': True}, auth)[0], 404)
+        self.assertEqual(self.post('/api/reports/hide', {'id': ident, 'hidden': True}, auth)[0], 200)
+
+        public = lambda path: json.loads(self.request('GET', path)[1])['reports']
+        self.assertNotIn(ident, [r['id'] for r in public('/api/reports')])
+        self.assertNotIn(ident, [r['id'] for r in public('/api/reports/campus')])
+        self.assertEqual(self.request('GET', f'/api/reports/{ident}/photo')[0], 404)
+        self.assertNotIn(ident, self.request('GET', '/api/reports.csv')[1].decode())
+        review = json.loads(self.request('GET', '/api/reports/review', headers=auth)[1])['reports']
+        self.assertIsNotNone(next(r for r in review if r['id'] == ident)['hidden_at'])
+
+        self.assertEqual(self.post('/api/reports/hide', {'id': ident, 'hidden': False}, auth)[0], 200)
+        self.assertIn(ident, [r['id'] for r in public('/api/reports')])
+
+    def test_exports_contain_public_reports_only(self):
+        located = self.submit_report(latitude=13.7299, longitude=100.7782, reporter='Somchai')
+        unlocated = self.submit_report()
+        status, headers, body = self.raw('GET', '/api/reports.csv')
+        self.assertEqual(status, 200)
+        self.assertIn('attachment; filename="floodlens-reports.csv"', headers['Content-Disposition'])
+        text = body.decode('utf-8')
+        self.assertTrue(text.startswith('\ufeffid,created_at,severity'))
+        self.assertIn(located, text)
+        self.assertIn(unlocated, text)
+        self.assertNotIn('Somchai', text)
+        self.assertIn("'=1+1 water", text)  # spreadsheet formulas are neutralised
+        status, headers, body = self.raw('GET', '/api/reports.geojson')
+        self.assertTrue(headers['Content-Type'].startswith('application/geo+json'))
+        collection = json.loads(body)
+        self.assertEqual(collection['type'], 'FeatureCollection')
+        feature = next(f for f in collection['features'] if f['properties']['id'] == located)
+        self.assertEqual(feature['geometry'], {'type': 'Point', 'coordinates': [100.7782, 13.7299]})
+        self.assertNotIn('reporter', feature['properties'])
+        self.assertNotIn(unlocated, [f['properties']['id'] for f in collection['features']])
+
 
 class RateLimitTests(LiveServer):
     limits = {'/api/reports': (2, 600), '/api/help': (2, 600)}
