@@ -15,6 +15,7 @@ from floodlens.data import load_csv
 from floodlens.live import LiveService
 from floodlens.monitor import Monitor
 from floodlens.ratelimit import RateLimiter
+from floodlens.summary import summarize
 from floodlens.store import Store, SubmissionConflict
 
 ROOT = Path(__file__).resolve().parent
@@ -29,6 +30,7 @@ PAGES = {
     '/help-tools.js': 'help-tools.js', '/campus.js': 'campus.js',
     '/help-coverage.js': 'help-coverage.js', '/submission.js': 'submission.js',
     '/ui.css': 'ui.css', '/theme.js': 'theme.js', '/favicon.svg': 'favicon.svg',
+    '/summary': 'summary.html', '/summary.js': 'summary.js',
 }
 MIME = {'.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
         '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml'}
@@ -294,6 +296,15 @@ def main():
                 return
             if route == '/api/reports':
                 self.reply(incidents.latest())
+                return
+            if route == '/api/summary':
+                if self.coordinator_allowed():
+                    value = parse_qs(urlsplit(self.path).query).get('days', ['all'])[0]
+                    try:
+                        days = None if value == 'all' else int(value)
+                        self.reply(summarize(store, days))
+                    except ValueError:
+                        self.reply({'error': 'ช่วงเวลาต้องเป็น all หรือ 1-365 วัน'}, 400)
                 return
             if route == '/api/reports/review':
                 if self.coordinator_allowed():

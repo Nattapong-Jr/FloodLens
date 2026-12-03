@@ -99,7 +99,7 @@ class ServerTests(LiveServer):
                 self.assertEqual(self.request('GET', path)[0], 200)
 
     def test_every_page_has_the_navigation_bar_with_the_main_links(self):
-        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator'):
+        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator', '/summary'):
             with self.subTest(path=path):
                 body = self.request('GET', path)[1].decode()
                 self.assertIn('class="site-bar"', body)
@@ -181,7 +181,7 @@ class ServerTests(LiveServer):
 
     def test_no_page_has_inline_scripts(self):
         """The CSP does not allow inline scripts, so pages must not use them."""
-        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator'):
+        for path in ('/', '/csv', '/help', '/report', '/track', '/coordinator', '/summary'):
             with self.subTest(path=path):
                 html = self.request('GET', path)[1].decode()
                 self.assertNotRegex(html, r'<script(?![^>]*\bsrc=)[^>]*>')
@@ -252,6 +252,30 @@ class ServerTests(LiveServer):
         self.assertNotIn('reporter', feature['properties'])
         self.assertNotIn(unlocated, [f['properties']['id'] for f in collection['features']])
 
+
+    def test_summary_requires_the_key_and_validates_the_period(self):
+        auth = {'Authorization': 'Bearer ' + KEY}
+        self.assertEqual(self.request('GET', '/api/summary')[0], 401)
+        self.assertEqual(self.request('GET', '/api/summary', headers={'Authorization': 'Bearer wrong'})[0], 401)
+        for days in ('0', '366', 'abc', '7.5'):
+            with self.subTest(days=days):
+                self.assertEqual(self.request('GET', '/api/summary?days=' + days, headers=auth)[0], 400)
+        self.post('/api/help', {'need': 'medical', 'people': 2, 'landmark': 'summary test', 'contact': '089'})
+        for days in ('1', '7', '365', 'all'):
+            with self.subTest(days=days):
+                status, body = self.request('GET', '/api/summary?days=' + days, headers=auth)
+                self.assertEqual(status, 200)
+        result = json.loads(body)
+        self.assertIn('summary test', [r['landmark'] for r in result['help']['requests']])
+        self.assertGreaterEqual(result['help']['by_need']['medical'], 1)
+        self.assertEqual(self.raw('GET', '/api/summary', headers=auth)[1]['Cache-Control'], 'no-store')
+
+    def test_summary_page_is_served_and_linked_from_the_coordinator_page(self):
+        status, body = self.request('GET', '/summary')
+        self.assertEqual(status, 200)
+        self.assertIn('/summary.js', body.decode())
+        self.assertEqual(self.request('GET', '/summary.js')[0], 200)
+        self.assertIn('href="/summary"', self.request('GET', '/coordinator')[1].decode())
 
 class RateLimitTests(LiveServer):
     limits = {'/api/reports': (2, 600), '/api/help': (2, 600)}

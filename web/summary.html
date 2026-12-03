@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="th"><head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer"><title>FloodLens | สรุปรายงาน</title>
+  <link rel="stylesheet" href="/help-tools.css">
+  <style>
+    main{max-width:1240px}
+    h1{margin-bottom:4px}
+    .lead{color:var(--muted);margin-top:0}
+    .controls{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+    .controls label{margin:0;flex:1 1 160px}
+    .controls button{width:auto;margin:0;padding:10px 18px}
+    #login{max-width:520px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px;margin-top:12px}
+    .stat{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+    .stat b{display:block;font-size:28px;line-height:1.2;color:var(--accent)}
+    .stat span{display:block;color:var(--muted);font-size:14px}
+    .stat.alert b{color:var(--danger)}
+    .split{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+    .bars{display:grid;gap:8px;margin-top:8px}
+    .bar{display:grid;grid-template-columns:minmax(120px,38%) 1fr 48px;gap:10px;align-items:center;font-size:14px}
+    .bar div{height:14px;background:var(--surface-3);border-radius:7px;overflow:hidden}
+    .bar i{display:block;height:100%;background:var(--accent);border-radius:7px}
+    .bar.high i{background:var(--danger)}.bar.medium i{background:var(--warn)}
+    .bar output{text-align:right;font-weight:bold}
+    #daily svg{width:100%;height:auto;display:block}
+    #daily text{fill:var(--muted);font-size:11px}
+    .legend{display:flex;gap:16px;font-size:14px;color:var(--muted)}
+    .legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+    .table-wrap{overflow-x:auto;margin-top:12px}
+    table{border-collapse:collapse;width:100%;font-size:14px}
+    th,td{text-align:left;vertical-align:top;padding:8px 10px;border-bottom:1px solid var(--line)}
+    th{color:var(--muted);font-weight:normal;white-space:nowrap}
+    td{overflow-wrap:anywhere;max-width:320px}
+    tr.muted td{opacity:.6}
+    #helpRows td:nth-child(-n+2),#helpRows td:nth-child(4),#helpRows td:nth-child(7),
+    #floodRows td:nth-child(-n+2),#floodRows td:nth-child(6),#floodRows td:nth-child(8){white-space:nowrap}
+    @media (max-width:520px){.stat{padding:10px 12px}.stat b{font-size:22px}.controls button{flex:1 1 auto}}
+    .tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;background:var(--surface-3);white-space:nowrap}
+    .tag.received,.tag.high{background:var(--danger);color:var(--on-accent)}
+    .tag.accepted,.tag.medium{background:var(--warn);color:var(--on-accent)}
+    .tag.closed{background:var(--good);color:var(--on-accent)}
+    .table-tools{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+    .table-tools label{margin:0;flex:0 1 220px}
+    .table-tools button{width:auto;margin:0;padding:8px 14px;min-height:40px}
+    .hint{color:var(--muted);font-size:14px}
+    @media print{
+      /* Print in the light palette whatever theme is on screen. */
+      html:root[data-theme]{--bg:#fff;--text:#000;--text-strong:#000;--muted:#3d4f5c;--accent:#00717d;
+        --on-accent:#fff;--surface:#fff;--surface-2:#fff;--surface-3:#dfe8ee;--line:#b8c6d0;
+        --warn:#9a6a00;--danger:#b3261e;--good:#17714a;color-scheme:light}
+      .site-bar,#login,.controls,.table-tools,.no-print{display:none!important}
+      :root,body,section,.stat{background:#fff!important;color:#000!important}
+      .stat b{color:var(--accent)!important}.stat.alert b{color:var(--danger)!important}
+      .stat span{color:var(--muted)!important}
+      *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+      section,.stat{border-color:#999!important;break-inside:avoid}
+      main{max-width:none;padding:0}
+      td{max-width:none}
+    }
+  </style>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/ui.css"><script src="/theme.js"></script></head><body><div class="site-bar"><a class="site-brand" href="/">FloodLens</a><nav class="site-nav" aria-label="เมนู FloodLens"><a class="nav-primary" href="/help">ขอความช่วยเหลือ</a><a href="/report">รายงานจุดน้ำท่วม</a><a href="/csv">วิเคราะห์ข้อมูล CSV</a></nav></div><main>
+  <h1>สรุปรายงาน</h1>
+  <p class="lead">ภาพรวมคำขอความช่วยเหลือและรายงานจุดน้ำท่วม สำหรับทีมรับเรื่อง · จัดการเคสได้ที่ <a href="/coordinator">คิวทีมรับเรื่อง</a></p>
+  <form id="login">
+    <label for="key">รหัสทีมรับเรื่อง</label><input id="key" type="password" required autocomplete="off">
+    <p class="hint">หน้านี้มีเบอร์ติดต่อและพิกัดของผู้ขอความช่วยเหลือ จึงต้องใช้รหัสเดียวกับหน้าคิวทีมรับเรื่อง รหัสไม่ถูกบันทึกไว้ในเบราว์เซอร์</p>
+    <button type="submit">เปิดสรุปรายงาน</button>
+  </form>
+  <div id="content" hidden>
+    <div class="controls">
+      <label for="period">ช่วงเวลา<select id="period">
+        <option value="1">24 ชั่วโมงล่าสุด</option><option value="7" selected>7 วันล่าสุด</option>
+        <option value="30">30 วันล่าสุด</option><option value="all">ทั้งหมด</option></select></label>
+      <button id="reload" type="button">โหลดใหม่</button>
+      <button id="print" type="button">พิมพ์ / บันทึกเป็น PDF</button>
+    </div>
+    <p id="status" role="status"></p>
+
+    <section aria-labelledby="helpHeading">
+      <h2 id="helpHeading">คำขอความช่วยเหลือ</h2>
+      <div class="grid" id="helpStats"></div>
+      <h3>ประเภทความต้องการ</h3><div class="bars" id="needBars"></div>
+    </section>
+
+    <section aria-labelledby="floodHeading">
+      <h2 id="floodHeading">รายงานจุดน้ำท่วม</h2>
+      <div class="grid" id="floodStats"></div>
+      <h3>ระดับความรุนแรง (เฉพาะที่แสดงต่อสาธารณะ)</h3><div class="bars" id="severityBars"></div>
+    </section>
+
+    <section id="daily" aria-labelledby="dailyHeading">
+      <h2 id="dailyHeading">จำนวนต่อวัน</h2>
+      <div class="legend"><span><i style="background:var(--accent)"></i>คำขอความช่วยเหลือ</span><span><i style="background:var(--warn)"></i>รายงานจุดน้ำท่วม</span></div>
+      <div id="dailyChart"></div>
+    </section>
+
+    <section aria-labelledby="helpTableHeading">
+      <h2 id="helpTableHeading">รายการคำขอความช่วยเหลือ</h2>
+      <div class="table-tools">
+        <label for="helpFilter">สถานะ<select id="helpFilter"><option value="">ทั้งหมด</option>
+          <option value="received">รอรับเรื่อง</option><option value="accepted">กำลังดำเนินการ</option><option value="closed">ปิดเคสแล้ว</option></select></label>
+        <button id="helpCsv" type="button">ดาวน์โหลด CSV</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>ส่งเมื่อ</th><th>สถานะ</th><th>ต้องการ</th><th>คน</th><th>จุดสังเกต</th><th>รายละเอียด</th><th>ติดต่อ</th><th>ผู้รับผิดชอบ</th><th>ผลการดำเนินงาน</th></tr></thead><tbody id="helpRows"></tbody></table></div>
+    </section>
+
+    <section aria-labelledby="floodTableHeading">
+      <h2 id="floodTableHeading">รายการรายงานจุดน้ำท่วม</h2>
+      <div class="table-tools">
+        <label for="floodFilter">แสดง<select id="floodFilter"><option value="public">เฉพาะที่แสดงต่อสาธารณะ</option>
+          <option value="all">รวมรายงานที่ซ่อน</option><option value="hidden">เฉพาะที่ซ่อน</option></select></label>
+        <button id="floodCsv" type="button">ดาวน์โหลด CSV</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>รายงานเมื่อ</th><th>ระดับ</th><th>สถานที่</th><th>รายละเอียด</th><th>ผู้แจ้ง</th><th>ยืนยันล่าสุด</th><th>สถานะ</th><th>รูป</th></tr></thead><tbody id="floodRows"></tbody></table></div>
+    </section>
+    <p class="hint">ไฟล์ CSV จากหน้านี้มีข้อมูลส่วนตัวของผู้ขอความช่วยเหลือ เก็บไว้ในทีมเท่านั้น</p>
+  </div>
+</main><script src="/summary.js"></script></body></html>
