@@ -36,6 +36,7 @@ flowchart TD
 | `/api/data` | CSV เดิม |
 | `/api/reports.csv`, `/api/reports.geojson` | ดาวน์โหลดรายงานจากชุมชนที่แสดงต่อสาธารณะ (ไม่มีชื่อผู้แจ้งและรูป) |
 | `/api/reports/review`, `POST /api/reports/hide` | ทีมรับเรื่อง (ต้องใช้รหัส): ดูรายงานทั้งหมดและซ่อน/แสดงรายงาน |
+| `/api/summary?days=7` | ทีมรับเรื่อง (ต้องใช้รหัส): สรุปคำขอความช่วยเหลือและรายงานจุดน้ำท่วม; days เป็น 1–365 หรือ `all` |
 
 หน้าเว็บอ่าน snapshot โดยไม่รอ upstream รอบใหม่ ระหว่างรอบแรกจะแสดง `pending`; ต้นทางล้มเหลวแสดง `error` และตารางปัจจุบันว่าง แต่ประวัติไม่ถูกลบ ตรวจเวลาตรวจวัดใหม่ทุกครั้งที่อ่าน snapshot; สำเนาที่ไม่ได้ดึงใหม่เกิน 15 นาทีมี `cache_stale` และถือว่าจุดวัดเก่า บันทึกเวลาซ้ำของ feed/สถานีเดียวกันเพียงครั้งเดียว และยอมรับค่าต้นทางที่แก้ไข timestamp เดิม เก็บ metadata การดึง 1,000 รอบล่าสุด ไม่ลบประวัติตรวจวัดอัตโนมัติ
 
@@ -183,7 +184,11 @@ coordinates are available through the protected coordinator queue.
 Start with `.\start.ps1` to create and use a random key in
 `data/private/coordinator-key.txt`, or set `FLOODLENS_COORDINATOR_KEY` to a random
 secret of at least 32 characters before starting the server (the variable wins). Open `/coordinator` and enter that secret to list, accept,
-assign, or close cases. Set `FLOODLENS_HELP_TEAM`, `FLOODLENS_HELP_HOURS`, and
+assign, or close cases. Open `/summary` with the same key for counts by status, need and
+severity, response times, a daily chart and full tables of help requests and flood
+reports for the last 24 hours, 7 days, 30 days or all time. The page can be printed
+or saved as PDF, and each table can be downloaded as CSV. Those files contain contact
+details, so keep them within the team. Set `FLOODLENS_HELP_TEAM`, `FLOODLENS_HELP_HOURS`, and
 `FLOODLENS_HELP_CONTACT` together once the team confirms its coverage and contact
 channel. Without that configuration the form shows coverage as unconfirmed.
 Saving a request does not notify emergency responders.
